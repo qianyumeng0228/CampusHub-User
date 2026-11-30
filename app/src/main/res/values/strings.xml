@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">经贸校园通</string>
+    <string name="courier_accessibility_desc">读取淘宝/菜鸟、京东、拼多多、丰巢官方 App 页面上的身份码和取件码。只处理这几个快递页面，不读取聊天、支付等其他内容。</string>
+</resources>
