@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -66,6 +67,7 @@ fun ProfileScreen(
     val profile = HuebProfile.profile
     val context = LocalContext.current
     var accountEmail by remember { mutableStateOf(AccountStore.email(context)) }
+    var aboutDialog by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -232,8 +234,55 @@ fun ProfileScreen(
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(16.dp)) {
                 Text("关于", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(4.dp))
+                AboutRow("使用须知") { aboutDialog = "notice" }
+                HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
+                AboutRow("项目地址") { onOpenUrl("https://github.com/qianyumeng0228/CampusHub-User", "项目地址") }
+                HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
+                AboutRow("关于作者") { aboutDialog = "author" }
             }
         }
+    }
+
+    aboutDialog?.let { type ->
+        AlertDialog(
+            onDismissRequest = { aboutDialog = null },
+            title = {
+                Text(
+                    if (type == "notice") "使用须知" else "关于作者",
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    if (type == "notice") {
+                        "1. 本应用为校园生活辅助工具，学校服务入口与数据以学校实际系统为准。\n\n" +
+                            "2. 教务、一卡通、体测、校园跑等账号密码和登录态只保存在本机，不上传到本应用服务器。\n\n" +
+                            "3. 使用本应用即表示你同意遵守河北经贸大学相关管理规定；请妥善保管个人账号。"
+                    } else {
+                        "作者：耄耋\n\n" +
+                            "河北经贸大学学生开发者。\n" +
+                            "项目：经贸校园通 / 校园通管理端。\n" +
+                            "反馈与问题：GitHub 项目地址。"
+                    },
+                    fontSize = 13.sp, color = TextSecondary, lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { aboutDialog = null }) { Text("知道了") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AboutRow(label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+        Text("›", fontSize = 16.sp, color = HuebBlue)
     }
 }
 
