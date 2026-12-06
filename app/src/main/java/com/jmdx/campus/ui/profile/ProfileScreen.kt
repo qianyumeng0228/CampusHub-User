@@ -237,6 +237,10 @@ fun ProfileScreen(
             Column(Modifier.padding(16.dp)) {
                 Text("关于", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(4.dp))
+                AboutRow("版本") {
+                    context.startActivity(Intent(context, com.jmdx.campus.ui.about.VersionActivity::class.java))
+                }
+                HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("使用须知") { aboutDialog = "notice" }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("项目地址") {
