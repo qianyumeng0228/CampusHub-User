@@ -38,3 +38,8 @@ gradle/                      Gradle wrapper
 build.gradle.kts             项目构建配置
 settings.gradle.kts          Gradle 模块配置
 ```
+
+## 下载正式签名版
+
+- [GitHub Releases v0.5.1](https://github.com/qianyumeng0228/CampusHub-User/releases/tag/v0.5.1)
+- APK: `CampusHub-v0.5.1-release-signed.apk`
