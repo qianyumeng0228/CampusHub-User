@@ -218,7 +218,7 @@ fun ProfileScreen(
                 }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("加入我们") {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qm.qq.com/q/kVuGTFhXJ6")))
+                    context.startActivity(Intent(context, com.jmdx.campus.ui.about.JoinUsActivity::class.java))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("使用须知") {
@@ -226,11 +226,11 @@ fun ProfileScreen(
                 }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("项目地址") {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/qianyumeng0228/CampusHub-User")))
+                    context.startActivity(Intent(context, com.jmdx.campus.ui.about.ProjectActivity::class.java))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("关于作者") {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/qianyumeng0228")))
+                    context.startActivity(Intent(context, com.jmdx.campus.ui.about.AuthorActivity::class.java))
                 }
             }
         }
