@@ -29,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * 校外教务登录：先走个人门户（一网通办），再从门户进入本科教务新系统。
@@ -46,9 +48,11 @@ class JwxtLoginActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var statusView: TextView
     private lateinit var finishButton: TextView
+    private lateinit var routeButton: TextView
     private var syncing = false
-    private var portalFallback = false
     private var pendingSync = false
+    private var useVpn = true
+    private var routeTried = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,12 +61,20 @@ class JwxtLoginActivity : ComponentActivity() {
         webView = findViewById(R.id.webView)
         statusView = findViewById(R.id.tvStatus)
         finishButton = findViewById(R.id.btnFinish)
+        routeButton = findViewById(R.id.btnRoute)
 
         // 学校页面在硬件加速下偶发整页不绘制（DOM 有内容、截图全白），统一走软件层。
         webView.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
 
         findViewById<TextView>(R.id.btnClose).setOnClickListener { finish() }
         finishButton.setOnClickListener { syncFromCookie() }
+        routeButton.setOnClickListener {
+            useVpn = !useVpn
+            routeTried = true
+            routeButton.text = if (useVpn) "VPN" else "直连"
+            showStatus(if (useVpn) "已切换：校外 VPN 线路" else "已切换：校园网直连线路")
+            loadPortal()
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -85,7 +97,7 @@ class JwxtLoginActivity : ComponentActivity() {
                 val url = request.url.toString()
                 // 门户里点「本科教务新系统」时 openUrl 是直连 jwxt.hueb.edu.cn，
                 // 校外会超时。这里拦下来改写到 aTrust 网关。
-                if (CampusWebVpn.isJwxt(url)) {
+                if (CampusWebVpn.isJwxt(url) && useVpn) {
                     view.loadUrl(CampusWebVpn.mapJwxt(url))
                     return true
                 }
@@ -96,7 +108,7 @@ class JwxtLoginActivity : ComponentActivity() {
                 CookieManager.getInstance().flush()
                 // 某些机型对 302 跳转不回调 shouldOverrideUrlLoading，这里再兜一次：
                 // 主框架一旦落到直连 jwxt.hueb.edu.cn，立刻改写到 aTrust 网关。
-                if (CampusWebVpn.isJwxt(url) && !url.contains(".vpn.hueb.edu.cn")) {
+                if (useVpn && CampusWebVpn.isJwxt(url) && !url.contains(".vpn.hueb.edu.cn")) {
                     view.post { view.loadUrl(CampusWebVpn.mapJwxt(url)) }
                 }
             }
@@ -107,14 +119,15 @@ class JwxtLoginActivity : ComponentActivity() {
                 error: WebResourceError
             ) {
                 if (!request.isForMainFrame) return
-                if (!portalFallback) {
-                    portalFallback = true
-                    showStatus("个人门户未响应，尝试校园网直连教务…")
-                    view.loadUrl(CampusWebVpn.JWXT_BASE + HuebProfile.SSO_LOGIN_PATH)
+                if (!routeTried) {
+                    routeTried = true
+                    useVpn = !useVpn
+                    showStatus(if (useVpn) "直连线路未响应，切换校外 VPN…" else "VPN 线路未响应，切换校园网直连…")
+                    loadPortal()
                 } else {
                     showStatus(
                         "页面加载失败（${error.description}）。\n" +
-                            "请检查网络；校外请确认已在 popup 的 aTrust 门户登录。"
+                            "请检查网络；校园网请选直连，校外请连校园 VPN 后重试。"
                     )
                 }
             }
@@ -123,7 +136,7 @@ class JwxtLoginActivity : ComponentActivity() {
                 CookieManager.getInstance().flush()
                 fillStudentId(view)
                 val lower = url.lowercase()
-                if (lower.contains("ehall-hueb-edu-cn-s")) {
+                if (lower.contains("ehall-hueb-edu-cn-s") || lower.contains("ehall.hueb.edu.cn")) {
                     injectPortalLayout(view)
                     view.postDelayed({ injectPortalLayout(view) }, 600)
                     view.postDelayed({ injectPortalLayout(view) }, 1500)
@@ -141,21 +154,49 @@ class JwxtLoginActivity : ComponentActivity() {
                         showStatus("已进入教务。完成登录后点右上角「完成」。")
                     lower.contains("cas.hueb") || lower.contains("authserver") ->
                         showStatus("统一身份认证：用学号和统一门户密码登录（不是教务旧密码），登录后回到门户点「本科教务新系统」。")
-                    lower.contains("ehall-hueb-edu-cn-s") ->
+                    lower.contains("ehall-hueb-edu-cn-s") || lower.contains("ehall.hueb.edu.cn") ->
                         showStatus("个人门户已打开。登录后点「本科教务新系统」，再点右上角「完成」。")
                     else -> hideStatus()
                 }
             }
         }
 
-        showStatus("正在打开个人门户（一网通办）…")
-        webView.loadUrl(CampusWebVpn.EAHALL_HOME)
+        showStatus("正在检测校园网 / 校外 VPN 线路…")
+        detectRouteAndLoad()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) webView.goBack() else finish()
             }
         })
+    }
+
+    private fun detectRouteAndLoad() {
+        scope.launch {
+            val directReachable = withContext(Dispatchers.IO) { probe(CampusWebVpn.EAHALL_DIRECT_HOME) }
+            useVpn = !directReachable
+            showStatus(
+                if (useVpn) "校外 VPN 线路，正在打开个人门户…"
+                else "校园网直连线路，正在打开个人门户…"
+            )
+            loadPortal()
+        }
+    }
+
+    private fun probe(url: String): Boolean = runCatching {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 4000
+        conn.readTimeout = 5000
+        conn.instanceFollowRedirects = false
+        conn.requestMethod = "GET"
+        val code = conn.responseCode
+        conn.disconnect()
+        code in 200..399
+    }.getOrDefault(false)
+
+    private fun loadPortal() {
+        routeButton.text = if (useVpn) "VPN" else "直连"
+        webView.loadUrl(if (useVpn) CampusWebVpn.EAHALL_HOME else CampusWebVpn.EAHALL_DIRECT_HOME)
     }
 
     private fun fillStudentId(view: WebView) {
@@ -176,14 +217,20 @@ class JwxtLoginActivity : ComponentActivity() {
     private fun syncFromCookie() {
         if (syncing) return
         val currentUrl = webView.url.orEmpty()
-        if (currentUrl.contains("jwxt-hueb-edu-cn-s.vpn.hueb.edu.cn")) {
+        if (currentUrl.contains("jwxt-hueb-edu-cn-s.vpn.hueb.edu.cn") ||
+            currentUrl.contains("jwxt.hueb.edu.cn")
+        ) {
             syncViaWebView()
             return
         }
-        if (currentUrl.contains("ehall-hueb-edu-cn-s") || currentUrl.contains("vpn.hueb.edu.cn")) {
+        if (currentUrl.contains("ehall-hueb-edu-cn-s") ||
+            currentUrl.contains("ehall.hueb.edu.cn") ||
+            currentUrl.contains("vpn.hueb.edu.cn")
+        ) {
             pendingSync = true
             showStatus("正在从个人门户进入教务系统，请稍候…")
-            webView.loadUrl(CampusWebVpn.JWXT_BASE + HuebProfile.profile.jwxtHomePath + "?gnmkdm=index")
+            val jwxtBase = if (useVpn) CampusWebVpn.JWXT_BASE else CampusWebVpn.JWXT_DIRECT_BASE
+            webView.loadUrl(jwxtBase + HuebProfile.profile.jwxtHomePath + "?gnmkdm=index")
             return
         }
 

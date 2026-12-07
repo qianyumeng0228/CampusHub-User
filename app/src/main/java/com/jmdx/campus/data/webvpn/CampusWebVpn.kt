@@ -32,6 +32,10 @@ object CampusWebVpn {
     const val EAHALL_BASE = "https://ehall-hueb-edu-cn-s.vpn.hueb.edu.cn:8118"
     const val EAHALL_HOME = "$EAHALL_BASE/xs/index.html#/"
 
+    /** 校园网内直连入口（不经过 aTrust 网关）。 */
+    const val EAHALL_DIRECT_HOME = "https://ehall.hueb.edu.cn/xs/index.html#/"
+    const val JWXT_DIRECT_BASE = "https://jwxt.hueb.edu.cn"
+
     /**
      * 一卡通在业务网关中的入口。
      * 只有走网关，才和「个人门户」共用同一个 aTrust 会话和同一个 CAS 镜像

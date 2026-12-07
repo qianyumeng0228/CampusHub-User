@@ -49,6 +49,17 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/btnRoute"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="线路"
+            android:textColor="#6B7280"
+            android:textSize="11sp" />
+
+        <TextView
             android:id="@+id/btnFinish"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
