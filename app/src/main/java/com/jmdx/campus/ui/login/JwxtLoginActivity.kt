@@ -52,6 +52,8 @@ class JwxtLoginActivity : ComponentActivity() {
     private var useVpn = true
     private var routeTried = false
     private var pageError = false
+    private var pageLoaded = false
+    private var routeToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +71,7 @@ class JwxtLoginActivity : ComponentActivity() {
         finishButton.setOnClickListener { syncFromCookie() }
         routeButton.setOnClickListener {
             useVpn = !useVpn
-            routeTried = true
+            routeTried = false
             routeButton.text = if (useVpn) "VPN" else "直连"
             showStatus(if (useVpn) "已切换：校外 VPN 线路" else "已切换：校园网直连线路")
             loadPortal()
@@ -119,22 +121,24 @@ class JwxtLoginActivity : ComponentActivity() {
             ) {
                 if (!request.isForMainFrame) return
                 pageError = true
-                if (!routeTried) {
-                    routeTried = true
-                    useVpn = !useVpn
-                    showStatus(if (useVpn) "直连线路未响应，切换校外 VPN…" else "VPN 线路未响应，切换校园网直连…")
-                    loadPortal()
-                } else {
-                    showStatus(
-                        "页面加载失败（${error.description}）。\n" +
-                            "校园网请点右上角「直连」，校外请点「VPN」后重试。"
-                    )
+                switchRoute("页面加载失败（${error.description}）")
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: android.webkit.WebResourceResponse
+            ) {
+                if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                    pageError = true
+                    switchRoute("教务页面返回 HTTP ${errorResponse.statusCode}")
                 }
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 CookieManager.getInstance().flush()
                 if (pageError) return
+                pageLoaded = true
                 fillStudentId(view)
                 val lower = url.lowercase()
                 if (lower.contains("ehall-hueb-edu-cn-s") || lower.contains("ehall.hueb.edu.cn")) {
@@ -178,15 +182,33 @@ class JwxtLoginActivity : ComponentActivity() {
         loadPortal()
     }
 
+    private fun switchRoute(reason: String) {
+        if (routeTried) {
+            showStatus("$reason\n校园网请点右上角「直连」，校外请点「VPN」后重试。")
+            return
+        }
+        routeTried = true
+        useVpn = !useVpn
+        showStatus(if (useVpn) "$reason\n正在切换校外 VPN…" else "$reason\n正在切换校园网直连…")
+        loadPortal()
+    }
+
     private fun loadPortal() {
         pageError = false
+        pageLoaded = false
         routeButton.text = if (useVpn) "VPN" else "直连"
         val url = if (useVpn) {
             CampusWebVpn.EAHALL_HOME
         } else {
             CampusWebVpn.JWXT_DIRECT_BASE + HuebProfile.profile.jwxtLoginPath
         }
+        val token = ++routeToken
         webView.loadUrl(url)
+        webView.postDelayed({
+            if (token == routeToken && !pageLoaded && !pageError) {
+                switchRoute("页面加载超时")
+            }
+        }, 12000)
     }
 
     private fun fillStudentId(view: WebView) {
