@@ -61,7 +61,6 @@ fun ProfileScreen(
     onOpenLogin: () -> Unit,
     onOpenUrl: (String, String) -> Unit,
     onOpenGpa: () -> Unit,
-    onOpenBathroom: () -> Unit,
     onOpenCookieBackup: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenMembership: () -> Unit
@@ -187,10 +186,6 @@ fun ProfileScreen(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
                 ServiceRow("绩点计算", "按学年/学期/课程性质筛选，加权平均分与平均绩点") {
                     onOpenGpa()
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
-                ServiceRow("浴室", "胖乖生活 · 河北经贸大学浴室 淋浴") {
-                    onOpenBathroom()
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
                 ServiceRow("登录态备份", "导出 / 导入统一身份认证 Cookie，重装免重登") {

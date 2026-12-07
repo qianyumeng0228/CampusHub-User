@@ -264,9 +264,6 @@ fun CampusApp(initialTab: Int = 0) {
                     onOpenGpa = {
                         context.startActivity(Intent(context, com.jmdx.campus.ui.gpa.GpaActivity::class.java))
                     },
-                    onOpenBathroom = {
-                        context.startActivity(Intent(context, com.jmdx.campus.ui.bathroom.BathroomActivity::class.java))
-                    },
                     onOpenCookieBackup = {
                         context.startActivity(Intent(context, com.jmdx.campus.ui.cookie.CookieBackupActivity::class.java))
                     },
