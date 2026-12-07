@@ -213,23 +213,6 @@ fun ProfileScreen(
         Spacer(Modifier.height(16.dp))
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(16.dp)) {
-                Text("学校配置", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(8.dp))
-                InfoRow("学校代码", profile.id)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
-                InfoRow("统一认证", profile.casUrl)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
-                InfoRow("教务系统", profile.jwxtBaseUrl)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
-                InfoRow("校园网认证", profile.campusNetwork.authUrl)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DividerColor)
-                InfoRow("学期开始", profile.semesterStart)
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.padding(16.dp)) {
                 Text("关于", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(4.dp))
                 AboutRow("版本") {
@@ -300,10 +283,4 @@ private fun ServiceRow(label: String, hint: String, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 12.sp, color = TextSecondary)
-        Text(value, fontSize = 12.sp, color = TextPrimary)
-    }
-}
+
