@@ -41,5 +41,5 @@ settings.gradle.kts          Gradle 模块配置
 
 ## 下载正式签名版
 
-- [GitHub Releases v0.5.2](https://github.com/qianyumeng0228/CampusHub-User/releases/tag/v0.5.2)
-- APK: `CampusHub-v0.5.2-release-signed.apk`
+- [GitHub Releases v0.5.2](https://github.com/qianyumeng0228/CampusHub-User/releases/tag/v0.5.3)
+- APK: `CampusHub-v0.5.3-release-signed.apk`

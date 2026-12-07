@@ -54,9 +54,9 @@ class JwxtClient(
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             Log.d(TAG, "sync code=$code bytes=${text.length} cookieLen=${cookie.length}")
 
-            if (text.trimStart().startsWith("<")) {
+            if (looksLikeHtml(text)) {
                 Log.d(TAG, "html response: ${text.take(300)}")
-                error("教务返回的是网页而不是课表，登录态已失效，请重新登录")
+                error("教务返回的是登录网页而不是课表，请从个人门户点「本科教务新系统」后再同步")
             }
             parse(text)
         } finally {
@@ -72,8 +72,20 @@ class JwxtClient(
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
+        /** 教务网关未登录时返回 HTML，先识别，避免 JSONObject 抛类型异常。 */
+        fun looksLikeHtml(text: String): Boolean {
+            val clean = text.trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+            return clean.startsWith("<") ||
+                clean.contains("<!doctype html", ignoreCase = true) ||
+                clean.contains("<html", ignoreCase = true)
+        }
+
         fun parse(json: String): JwxtSyncResult {
-            val root = JSONObject(json)
+            val clean = json.trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+            if (!clean.startsWith("{")) {
+                error("教务返回了网页而不是课表，请从个人门户点「本科教务新系统」后再同步")
+            }
+            val root = JSONObject(clean)
             val info = root.optJSONObject("xsxx")
             val studentName = info?.optString("XM").orEmpty()
             val studentId = info?.optString("XH").orEmpty()

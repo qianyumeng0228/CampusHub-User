@@ -48,6 +48,7 @@ class JwxtLoginActivity : ComponentActivity() {
     private lateinit var finishButton: TextView
     private var syncing = false
     private var portalFallback = false
+    private var pendingSync = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,6 +129,11 @@ class JwxtLoginActivity : ComponentActivity() {
                     view.postDelayed({ injectPortalLayout(view) }, 1500)
                     view.postDelayed({ injectPortalLayout(view) }, 3000)
                 }
+                if (pendingSync && lower.contains("jwxt") && !lower.contains("login")) {
+                    pendingSync = false
+                    showStatus("已进入教务系统，正在同步课表…")
+                    view.postDelayed({ syncViaWebView() }, 800)
+                }
                 when {
                     lower.contains("jwxt") && lower.contains("index_initmenu") ->
                         showStatus("已进入教务系统。点右上角「完成」同步课表。")
@@ -172,6 +178,12 @@ class JwxtLoginActivity : ComponentActivity() {
         val currentUrl = webView.url.orEmpty()
         if (currentUrl.contains("jwxt-hueb-edu-cn-s.vpn.hueb.edu.cn")) {
             syncViaWebView()
+            return
+        }
+        if (currentUrl.contains("ehall-hueb-edu-cn-s") || currentUrl.contains("vpn.hueb.edu.cn")) {
+            pendingSync = true
+            showStatus("正在从个人门户进入教务系统，请稍候…")
+            webView.loadUrl(CampusWebVpn.JWXT_BASE + HuebProfile.profile.jwxtHomePath + "?gnmkdm=index")
             return
         }
 
@@ -244,7 +256,7 @@ class JwxtLoginActivity : ComponentActivity() {
                 when {
                     raw.isBlank() -> showStatus("没拿到课表数据，请确认已进入教务首页后再点完成。")
                     raw.startsWith("ERR:") -> showStatus("同步失败：$raw")
-                    raw.trimStart().startsWith("<") -> showStatus("教务返回网页，登录态可能已失效，请重新从门户进入教务。")
+                    JwxtClient.looksLikeHtml(raw) -> showStatus("教务返回登录网页，请从门户点「本科教务新系统」进入后再同步。")
                     else -> runCatching { JwxtClient.parse(raw) }
                         .onSuccess { saveAndFinish(it) }
                         .onFailure { showStatus("同步失败：${it.message}") }
