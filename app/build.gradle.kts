@@ -11,8 +11,8 @@ android {
         applicationId = "com.jmdx.campus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 44
-        versionName = "0.5.7"
+        versionCode = 47
+        versionName = "0.5.10"
     }
 
     buildFeatures {

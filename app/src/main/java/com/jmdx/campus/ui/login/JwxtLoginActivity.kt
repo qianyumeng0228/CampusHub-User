@@ -52,8 +52,6 @@ class JwxtLoginActivity : ComponentActivity() {
     private var useVpn = true
     private var routeTried = false
     private var pageError = false
-    private var pageLoaded = false
-    private var routeToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,7 +136,6 @@ class JwxtLoginActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 CookieManager.getInstance().flush()
                 if (pageError) return
-                pageLoaded = true
                 fillStudentId(view)
                 val lower = url.lowercase()
                 if (lower.contains("ehall-hueb-edu-cn-s") || lower.contains("ehall.hueb.edu.cn")) {
@@ -159,6 +156,8 @@ class JwxtLoginActivity : ComponentActivity() {
                         showStatus("已进入教务。完成登录后点右上角「完成」。")
                     lower.contains("cas.hueb") || lower.contains("authserver") ->
                         showStatus("统一身份认证：用学号和统一门户密码登录（不是教务旧密码），登录后回到门户点「本科教务新系统」。")
+                    lower.contains("vpn.hueb.edu.cn") ->
+                        showStatus("VPN 门户已打开。登录后点「本科教务新系统」，再点右上角「完成」。")
                     lower.contains("ehall-hueb-edu-cn-s") || lower.contains("ehall.hueb.edu.cn") ->
                         showStatus("个人门户已打开。登录后点「本科教务新系统」，再点右上角「完成」。")
                     else -> hideStatus()
@@ -195,20 +194,13 @@ class JwxtLoginActivity : ComponentActivity() {
 
     private fun loadPortal() {
         pageError = false
-        pageLoaded = false
         routeButton.text = if (useVpn) "VPN" else "直连"
         val url = if (useVpn) {
-            CampusWebVpn.EAHALL_HOME
+            CampusWebVpn.BUSINESS_HOME
         } else {
-            CampusWebVpn.JWXT_DIRECT_BASE + HuebProfile.profile.jwxtLoginPath
+            CampusWebVpn.JWXT_DIRECT_LOGIN_URL
         }
-        val token = ++routeToken
         webView.loadUrl(url)
-        webView.postDelayed({
-            if (token == routeToken && !pageLoaded && !pageError) {
-                switchRoute("页面加载超时")
-            }
-        }, 12000)
     }
 
     private fun fillStudentId(view: WebView) {

@@ -35,6 +35,7 @@ object CampusWebVpn {
     /** 校园网内直连入口（不经过 aTrust 网关）。 */
     const val EAHALL_DIRECT_HOME = "https://ehall.hueb.edu.cn/xs/index.html#/"
     const val JWXT_DIRECT_BASE = "https://jwxt.hueb.edu.cn"
+    const val JWXT_DIRECT_LOGIN_URL = "http://jwxt.hueb.edu.cn/sso/jziotlogin"
 
     /**
      * 一卡通在业务网关中的入口。
