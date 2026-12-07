@@ -217,6 +217,10 @@ fun ProfileScreen(
                     context.startActivity(Intent(context, com.jmdx.campus.ui.about.VersionActivity::class.java))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
+                AboutRow("加入我们") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qm.qq.com/q/kVuGTFhXJ6")))
+                }
+                HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("使用须知") {
                     context.startActivity(Intent(context, com.jmdx.campus.ui.about.PolicyActivity::class.java))
                 }
