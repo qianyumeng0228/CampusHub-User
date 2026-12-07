@@ -29,8 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * 校外教务登录：先走个人门户（一网通办），再从门户进入本科教务新系统。
@@ -53,6 +51,7 @@ class JwxtLoginActivity : ComponentActivity() {
     private var pendingSync = false
     private var useVpn = true
     private var routeTried = false
+    private var pageError = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,6 +118,7 @@ class JwxtLoginActivity : ComponentActivity() {
                 error: WebResourceError
             ) {
                 if (!request.isForMainFrame) return
+                pageError = true
                 if (!routeTried) {
                     routeTried = true
                     useVpn = !useVpn
@@ -127,13 +127,14 @@ class JwxtLoginActivity : ComponentActivity() {
                 } else {
                     showStatus(
                         "页面加载失败（${error.description}）。\n" +
-                            "请检查网络；校园网请选直连，校外请连校园 VPN 后重试。"
+                            "校园网请点右上角「直连」，校外请点「VPN」后重试。"
                     )
                 }
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 CookieManager.getInstance().flush()
+                if (pageError) return
                 fillStudentId(view)
                 val lower = url.lowercase()
                 if (lower.contains("ehall-hueb-edu-cn-s") || lower.contains("ehall.hueb.edu.cn")) {
@@ -172,31 +173,20 @@ class JwxtLoginActivity : ComponentActivity() {
     }
 
     private fun detectRouteAndLoad() {
-        scope.launch {
-            val directReachable = withContext(Dispatchers.IO) { probe(CampusWebVpn.EAHALL_DIRECT_HOME) }
-            useVpn = !directReachable
-            showStatus(
-                if (useVpn) "校外 VPN 线路，正在打开个人门户…"
-                else "校园网直连线路，正在打开个人门户…"
-            )
-            loadPortal()
-        }
+        useVpn = true
+        showStatus("正在打开校外 VPN 个人门户…（校园网可点右上角切「直连」）")
+        loadPortal()
     }
 
-    private fun probe(url: String): Boolean = runCatching {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 4000
-        conn.readTimeout = 5000
-        conn.instanceFollowRedirects = false
-        conn.requestMethod = "GET"
-        val code = conn.responseCode
-        conn.disconnect()
-        code in 200..399
-    }.getOrDefault(false)
-
     private fun loadPortal() {
+        pageError = false
         routeButton.text = if (useVpn) "VPN" else "直连"
-        webView.loadUrl(if (useVpn) CampusWebVpn.EAHALL_HOME else CampusWebVpn.EAHALL_DIRECT_HOME)
+        val url = if (useVpn) {
+            CampusWebVpn.EAHALL_HOME
+        } else {
+            CampusWebVpn.JWXT_DIRECT_BASE + HuebProfile.profile.jwxtLoginPath
+        }
+        webView.loadUrl(url)
     }
 
     private fun fillStudentId(view: WebView) {
