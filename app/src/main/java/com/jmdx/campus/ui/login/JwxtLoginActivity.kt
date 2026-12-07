@@ -1,0 +1,306 @@
+package com.jmdx.campus.ui.login
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import com.jmdx.campus.R
+import com.jmdx.campus.data.course.CourseStore
+import com.jmdx.campus.data.course.JwxtClient
+import com.jmdx.campus.data.course.JwxtSemester
+import com.jmdx.campus.data.course.JwxtSession
+import com.jmdx.campus.data.course.JwxtSyncResult
+import com.jmdx.campus.data.profile.HuebProfile
+import com.jmdx.campus.data.webvpn.CampusWebVpn
+import com.jmdx.campus.data.webvpn.HuebCookieStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 校外教务登录：先走个人门户（一网通办），再从门户进入本科教务新系统。
+ *
+ * 为什么不直接打开 jwxt-hueb-edu-cn-s...:8118/sso/jziotlogin：
+ * 那是 aTrust 的业务子站，没有门户会话时会被 302 到
+ * vpn.hueb.edu.cn/portal/shortcut.html?dest=#!/login，登录框根本不出现。
+ * 先开 ehall-hueb-edu-cn-s...:8118 的个人门户，aTrust 会话建立后，
+ * 门户里点「本科教务新系统」才会带上应用票据进教务。
+ */
+@SuppressLint("SetJavaScriptEnabled")
+class JwxtLoginActivity : ComponentActivity() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var webView: WebView
+    private lateinit var statusView: TextView
+    private lateinit var finishButton: TextView
+    private var syncing = false
+    private var portalFallback = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_jwxt_login)
+
+        webView = findViewById(R.id.webView)
+        statusView = findViewById(R.id.tvStatus)
+        finishButton = findViewById(R.id.btnFinish)
+
+        // 学校页面在硬件加速下偶发整页不绘制（DOM 有内容、截图全白），统一走软件层。
+        webView.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+
+        findViewById<TextView>(R.id.btnClose).setOnClickListener { finish() }
+        finishButton.setOnClickListener { syncFromCookie() }
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString = userAgentString.orEmpty().replace("; wv", "")
+            setSupportMultipleWindows(false)
+        }
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                val url = request.url.toString()
+                // 门户里点「本科教务新系统」时 openUrl 是直连 jwxt.hueb.edu.cn，
+                // 校外会超时。这里拦下来改写到 aTrust 网关。
+                if (CampusWebVpn.isJwxt(url)) {
+                    view.loadUrl(CampusWebVpn.mapJwxt(url))
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                CookieManager.getInstance().flush()
+                // 某些机型对 302 跳转不回调 shouldOverrideUrlLoading，这里再兜一次：
+                // 主框架一旦落到直连 jwxt.hueb.edu.cn，立刻改写到 aTrust 网关。
+                if (CampusWebVpn.isJwxt(url) && !url.contains(".vpn.hueb.edu.cn")) {
+                    view.post { view.loadUrl(CampusWebVpn.mapJwxt(url)) }
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                if (!request.isForMainFrame) return
+                if (!portalFallback) {
+                    portalFallback = true
+                    showStatus("个人门户未响应，尝试校园网直连教务…")
+                    view.loadUrl(CampusWebVpn.JWXT_BASE + HuebProfile.SSO_LOGIN_PATH)
+                } else {
+                    showStatus(
+                        "页面加载失败（${error.description}）。\n" +
+                            "请检查网络；校外请确认已在 popup 的 aTrust 门户登录。"
+                    )
+                }
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                CookieManager.getInstance().flush()
+                fillStudentId(view)
+                val lower = url.lowercase()
+                if (lower.contains("ehall-hueb-edu-cn-s")) {
+                    injectPortalLayout(view)
+                    view.postDelayed({ injectPortalLayout(view) }, 600)
+                    view.postDelayed({ injectPortalLayout(view) }, 1500)
+                    view.postDelayed({ injectPortalLayout(view) }, 3000)
+                }
+                when {
+                    lower.contains("jwxt") && lower.contains("index_initmenu") ->
+                        showStatus("已进入教务系统。点右上角「完成」同步课表。")
+                    lower.contains("jwxt") ->
+                        showStatus("已进入教务。完成登录后点右上角「完成」。")
+                    lower.contains("cas.hueb") || lower.contains("authserver") ->
+                        showStatus("统一身份认证：用学号和统一门户密码登录（不是教务旧密码），登录后回到门户点「本科教务新系统」。")
+                    lower.contains("ehall-hueb-edu-cn-s") ->
+                        showStatus("个人门户已打开。登录后点「本科教务新系统」，再点右上角「完成」。")
+                    else -> hideStatus()
+                }
+            }
+        }
+
+        showStatus("正在打开个人门户（一网通办）…")
+        webView.loadUrl(CampusWebVpn.EAHALL_HOME)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+    }
+
+    private fun fillStudentId(view: WebView) {
+        val studentId = CourseStore(this).studentId()
+        if (studentId.isBlank()) return
+        val safeId = studentId.replace("\\", "\\\\").replace("'", "\\'")
+        val js = "(function(){" +
+            "var u=document.querySelector('#pwdLoginDiv #username')" +
+            "||document.querySelector('input[name=\"username\"]')" +
+            "||document.getElementById('username')" +
+            "||document.querySelector('input[placeholder*=\"学号\"]');" +
+            "if(u&&!u.value){u.value='$safeId';" +
+            "u.dispatchEvent(new Event('input',{bubbles:true}));" +
+            "u.dispatchEvent(new Event('change',{bubbles:true}));}})();"
+        view.evaluateJavascript(js, null)
+    }
+
+    private fun syncFromCookie() {
+        if (syncing) return
+        val currentUrl = webView.url.orEmpty()
+        if (currentUrl.contains("jwxt-hueb-edu-cn-s.vpn.hueb.edu.cn")) {
+            syncViaWebView()
+            return
+        }
+
+        val sessions = JwxtSession.sessions()
+        if (sessions.isEmpty()) {
+            showStatus("还没读到教务登录态。请先在门户里进入「本科教务新系统」，再点完成。")
+            return
+        }
+
+        syncing = true
+        finishButton.text = "同步中…"
+        statusView.visibility = View.GONE
+
+        scope.launch {
+            var data: JwxtSyncResult? = null
+            var lastError = "没有可用的教务会话"
+
+            for (session in sessions) {
+                val result = withContext(Dispatchers.IO) {
+                    JwxtClient(session.cookie, session.baseUrl).fetch(
+                        xnm = JwxtSemester.academicYear(),
+                        xqm = JwxtSemester.termCode()
+                    )
+                }
+                result.onSuccess { data = it }
+                result.onFailure { lastError = it.message ?: "未知错误" }
+                if (data != null) break
+            }
+
+            syncing = false
+            finishButton.text = "完成"
+
+            val synced = data
+            if (synced != null) {
+                saveAndFinish(synced)
+            } else {
+                showStatus("同步失败：$lastError")
+            }
+        }
+    }
+
+    /**
+     * 网关域里 HttpURLConnection 拿不到 aTrust 的会话头，必须在已登录的 WebView 里发 fetch，
+     * 让 WebView 自动带整套 Cookie（含 sdp_user_token/_webvpn_key）和网关上下文。
+     */
+    private fun syncViaWebView() {
+        syncing = true
+        finishButton.text = "同步中…"
+        statusView.visibility = View.GONE
+
+        val xnm = JwxtSemester.academicYear()
+        val xqm = JwxtSemester.termCode()
+        val js = "(function(){" +
+            "window.__campusSyncResult='';" +
+            "fetch('/jwglxt/kbcx/xskbcx_cxXsgrkb.html?gnmkdm=N2151',{" +
+            "method:'POST',credentials:'include'," +
+            "headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','X-Requested-With':'XMLHttpRequest'}," +
+            "body:'xnm=$xnm&xqm=$xqm&kzlx=ck&xsdm='" +
+            "}).then(function(r){return r.text();})" +
+            ".then(function(t){window.__campusSyncResult=t;})" +
+            ".catch(function(e){window.__campusSyncResult='ERR:'+e;});" +
+            "})();"
+        webView.evaluateJavascript(js, null)
+        webView.postDelayed({
+            webView.evaluateJavascript("window.__campusSyncResult||''") { encoded ->
+                val raw = runCatching { org.json.JSONTokener(encoded).nextValue() as String }
+                    .getOrElse { "" }
+                syncing = false
+                finishButton.text = "完成"
+                when {
+                    raw.isBlank() -> showStatus("没拿到课表数据，请确认已进入教务首页后再点完成。")
+                    raw.startsWith("ERR:") -> showStatus("同步失败：$raw")
+                    raw.trimStart().startsWith("<") -> showStatus("教务返回网页，登录态可能已失效，请重新从门户进入教务。")
+                    else -> runCatching { JwxtClient.parse(raw) }
+                        .onSuccess { saveAndFinish(it) }
+                        .onFailure { showStatus("同步失败：${it.message}") }
+                }
+            }
+        }, 4000)
+    }
+
+    private fun saveAndFinish(synced: JwxtSyncResult) {
+        runCatching { HuebCookieStore.snapshot(this) }
+        CourseStore(this).save(
+            courses = synced.courses,
+            semesterLabel = JwxtSemester.label(),
+            studentName = synced.studentName,
+            studentId = synced.studentId,
+            className = synced.className
+        )
+        Toast.makeText(this, "已同步 ${synced.courses.size} 门课程", Toast.LENGTH_SHORT).show()
+        setResult(RESULT_OK)
+        finish()
+    }
+
+    private fun showStatus(text: String) {
+        statusView.text = text
+        statusView.visibility = View.VISIBLE
+    }
+
+    private fun hideStatus() {
+        statusView.visibility = View.GONE
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        webView.stopLoading()
+        webView.destroy()
+        super.onDestroy()
+    }
+}
+
+/** 门户 Vue 壳的 100vh 在安卓 WebView 里算成 0，整页空白；按窗口高度强制撑开。 */
+private fun injectPortalLayout(view: android.webkit.WebView) {
+    val fix = "(function(){" +
+        "var f=document.getElementById('template-container')||document.getElementById('app')||document.querySelector('.app-wrapper');" +
+        "if(!f) return;" +
+        "var h=window.innerHeight||document.documentElement.clientHeight||800;" +
+        "f.style.setProperty('position','fixed','important');" +
+        "f.style.setProperty('top','0','important');" +
+        "f.style.setProperty('left','0','important');" +
+        "f.style.setProperty('width','100%','important');" +
+        "f.style.setProperty('height',h+'px','important');" +
+        "f.style.setProperty('min-height',h+'px','important');" +
+        "f.style.setProperty('z-index','2147483647','important');" +
+        "f.style.setProperty('border','0','important');" +
+        "f.style.setProperty('display','block','important');" +
+        "document.documentElement.style.setProperty('height',h+'px','important');" +
+        "if(document.body){document.body.style.setProperty('height',h+'px','important');}" +
+        "})();"
+    view.evaluateJavascript(fix, null)
+}
