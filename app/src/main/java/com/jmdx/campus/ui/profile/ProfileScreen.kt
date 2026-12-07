@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -68,7 +67,6 @@ fun ProfileScreen(
     val profile = HuebProfile.profile
     val context = LocalContext.current
     var accountEmail by remember { mutableStateOf(AccountStore.email(context)) }
-    var aboutDialog by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -219,7 +217,9 @@ fun ProfileScreen(
                     context.startActivity(Intent(context, com.jmdx.campus.ui.about.VersionActivity::class.java))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
-                AboutRow("使用须知") { aboutDialog = "notice" }
+                AboutRow("使用须知") {
+                    context.startActivity(Intent(context, com.jmdx.campus.ui.about.PolicyActivity::class.java))
+                }
                 HorizontalDivider(Modifier.padding(vertical = 5.dp), color = DividerColor)
                 AboutRow("项目地址") {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/qianyumeng0228/CampusHub-User")))
@@ -232,25 +232,6 @@ fun ProfileScreen(
         }
     }
 
-    aboutDialog?.let { type ->
-        AlertDialog(
-            onDismissRequest = { aboutDialog = null },
-            title = {
-                Text("使用须知", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            },
-            text = {
-                Text(
-                    "1. 本应用为校园生活辅助工具，学校服务入口与数据以学校实际系统为准。\n\n" +
-                        "2. 教务、一卡通、体测、校园跑等账号密码和登录态只保存在本机，不上传到本应用服务器。\n\n" +
-                        "3. 使用本应用即表示你同意遵守河北经贸大学相关管理规定；请妥善保管个人账号。",
-                    fontSize = 13.sp, color = TextSecondary, lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { aboutDialog = null }) { Text("知道了") }
-            }
-        )
-    }
 }
 
 @Composable
